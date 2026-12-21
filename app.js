@@ -121,7 +121,7 @@ V.home=()=>{const ins=sum(live(S.payments).filter(p=>kindOf(p)===KINDS[0])),othe
  const tiles=[['new','plus','টাকা জমা'],['donors','users','দাতা'],['receipts','receipt','রসিদ'],['money','money','আয়-ব্যয়'],['work','work','নির্মাণ'],['data','save','Backup']];
  const stat=(l,v)=>`<div class="card"><small>${l}</small><b>${v}</b></div>`;
  const recent=S.payments.slice(-4).reverse();
- M.innerHTML=`${ticker()}<a class="admin" href="#login">${!S.admins.length?'🔒 অ্যাডমিন পাসওয়ার্ড চালু করুন':ADMIN?'অ্যাডমিন: '+esc(ADMIN):'🔒 অ্যাডমিন লগইন'}</a><button class="hadith" id="hd" aria-label="পরের হাদিস"><span>হাদিসের বাণী</span><q>${HADITH[hadith][0]}</q><cite>${HADITH[hadith][1]}</cite></button>
+ M.innerHTML=`${ticker()}<button class="hadith" id="hd" aria-label="পরের হাদিস"><span>হাদিসের বাণী</span><q>${HADITH[hadith][0]}</q><cite>${HADITH[hadith][1]}</cite></button>
  <section class="hero"><small>বর্তমান তহবিল</small><strong>${tk(inc-exp)}</strong><div class="split"><span>মোট আয় <b>${tk(inc)}</b></span><span>মোট ব্যয় <b>${tk(exp)}</b></span></div></section>
  <div class="tiles">${tiles.map(([h,i,l])=>`<a href="#${h}">${icon(i)}<span>${l}</span></a>`).join('')}</div>
  <div class="card"><b>অঙ্গীকার আদায়ের অগ্রগতি · ${bn(pct(got,pledge))}%</b>${bar(pct(got,pledge))}<small>মোট অঙ্গীকার ${tk(pledge)} · বকেয়া ${tk(left)}</small></div>
@@ -130,7 +130,7 @@ V.home=()=>{const ins=sum(live(S.payments).filter(p=>kindOf(p)===KINDS[0])),othe
  ${workCard()}<div class="adm"><h2>সাম্প্রতিক জমা</h2>${isAdmin()?recent.map(rcard).join('')||'<div class="card"><small>এখনো কোনো জমা নেই</small></div>':''}</div>
  <h2>মাসভিত্তিক জমা</h2><div class="card chart">${MONTHS.map((k,i)=>`<div title="${month(k)}: ${tk(by[i])}"><span><i style="height:${by[i]*100/top}%"></i></span><small>${MN[+k.slice(5)-1].slice(0,3)}</small></div>`).join('')}</div>
  ${prayerHTML()}
- <footer>মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · প্রতিষ্ঠা ১৯৫৭<br>বিকাশ ও নগদ (পার্সোনাল) 01740180188<br>সর্বশেষ Backup: ${S.lastBackup?bn(S.lastBackup):'এখনো নেওয়া হয়নি'}</footer>`;
+ <footer>মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · প্রতিষ্ঠা ১৯২০<br>বিকাশ ও নগদ (পার্সোনাল) 01740180188<br>সর্বশেষ Backup: ${S.lastBackup?bn(S.lastBackup):'এখনো নেওয়া হয়নি'}</footer>`;
  $('#cp').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText('01740180188');b.textContent='কপি হয়েছে ✓'}catch{b.textContent='কপি হলো না, নম্বরটি চেপে ধরে কপি করুন'}};
  $('#hd').onclick=()=>showHadith(1);wirePrayer()};
 
@@ -174,28 +174,26 @@ const callable=d=>/^01[3-9]\d{8}$/.test(d.mobile);
 const rcard=p=>`<a class="card row mid ${p.void?'void':''}" href="#receipt/${p.id}"><em class="in">৳</em><div><b>${esc(nameOf(p))}</b><small>${esc(p.no)} · ${bn(p.date)} · ${esc(kindOf(p))}</small></div><b>${tk(p.amount)}</b></a>`;
 const label=d=>`${d.serial}. ${d.name}${d.guardian?' ('+d.guardian+')':''} #${d.id}`;
 
-V.new=id=>{const d=S.donors.find(x=>x.id===+id),now=today().slice(0,7);
- M.innerHTML=`<h2>নতুন রসিদ</h2><form id="f" class="card">${select('কী বাবদ টাকা','type',KINDS,d?KINDS[0]:KINDS[1])}
- <div id="who">${field('তালিকার দাতা (নাম লিখে বেছে নিন)','pick',d?label(d):'','list="dl" autocomplete="off"')}<datalist id="dl">${S.donors.map(x=>`<option value="${esc(label(x))}">`).join('')}</datalist>
- <div id="out">${field('তালিকায় না থাকলে এখানে নাম লিখুন','name')}${field('ঠিকানা','address')}</div></div>
- ${field('টাকার পরিমাণ','amount','','inputmode="numeric" required')}<div id="mon">${select('কোন মাসের কিস্তি','month',MONTHS.map(k=>[k,month(k)]),MONTHS.includes(now)?now:MONTHS[0])}</div>
- ${field('জমার তারিখ','date',today(),'type="date" required')}${select('মাধ্যম','method',METHODS)}${field('Transaction ID','txn')}${field('গ্রহণকারীর নাম','by',localStorage.by||'','required')}${field('মন্তব্য','memo')}<button>জমা করে রসিদ বানান</button></form>`;
- const sync=()=>{const t=$('[name=type]').value;$('#mon').hidden=t!==KINDS[0];$('#who').hidden=t===KINDS[3];$('#out').hidden=t===KINDS[0]};
- $('[name=type]').onchange=sync;sync();
- form('#f',async v=>{v.amount=num(v.amount);if(!v.amount)throw Error('টাকার পরিমাণ লিখুন');
-  const anon=v.type===KINDS[3],x=anon?null:S.donors.find(o=>label(o)===v.pick);
-  if(!anon&&v.pick&&!x)throw Error('তালিকা থেকে দাতা বেছে নিন, অথবা ঘরটি খালি রাখুন');
-  if(v.type===KINDS[0]&&!x)throw Error('কিস্তির জন্য তালিকা থেকে দাতা বেছে নিন');
-  const name=anon?'নাম প্রকাশে অনিচ্ছুক':x?x.name:v.name.trim();if(!name)throw Error('দাতার নাম লিখুন');
-  if(!confirm(`${name}\n${v.type}: ${tk(v.amount)}\nজমা করবেন?`))return;localStorage.by=v.by;
-  const p={type:v.type,amount:v.amount,date:v.date,month:v.type===KINDS[0]?v.month:'',method:v.method,txn:v.txn,by:v.by,memo:v.memo,
-   name,guardian:x?x.guardian:'',address:anon?'':x?x.address:v.address,donor:x?x.id:null,id:S.nextId++,no:'MPM-'+String(++S.receipt).padStart(5,'0')};
+V.new=id=>{const d0=S.donors.find(x=>x.id===+id),now=today().slice(0,7);
+ M.innerHTML=`<h2>টাকা জমা নিন</h2><form id="f" class="card">
+ ${field('দাতার নাম (লিখুন, তালিকা থেকে বেছে নিন)','who',d0?label(d0):'','list="dl" autocomplete="off" required placeholder="নাম লিখতে শুরু করুন"')}<datalist id="dl">${S.donors.map(x=>`<option value="${esc(label(x))}">`).join('')}</datalist><div id="info"></div>
+ ${field('টাকার পরিমাণ','amount','','inputmode="numeric" required')}${field('ফোন নম্বর (ইচ্ছা হলে)','mobile','','inputmode="tel"')}${field('জমার তারিখ','date',today(),'type="date"')}${select('মাধ্যম','method',METHODS)}${field('গ্রহণকারীর নাম','by',localStorage.by||'')}<button>জমা করে রসিদ বানান</button><small>শুধু নাম ও টাকা লেখা জরুরি, বাকিগুলো ফাঁকা রাখলেও চলবে। নাম প্রকাশ না চাইলে “নাম প্রকাশে অনিচ্ছুক” লিখুন।</small></form>`;
+ const find=t=>{t=t.trim();if(!t)return{};const e=S.donors.find(o=>label(o)===t);if(e)return{x:e};const m=S.donors.filter(o=>o.name===t);return m.length===1?{x:m[0]}:m.length>1?{many:true}:{}};
+ const show=()=>{const{x,many}=find($('[name=who]').value),t=$('[name=who]').value.trim();
+  $('#info').innerHTML=x?`<div class="card"><b>✓ তালিকার দাতা: ${esc(x.name)}</b><small>${esc([x.guardian,x.address].filter(Boolean).join(' · '))}</small>${x.pledge?'<small>বকেয়া '+tk(due(x))+'</small>':''}</div>`:many?'<small>একই নামে একাধিক দাতা আছে, তালিকা থেকে বেছে নিন।</small>':t?`<small>তালিকায় নেই, “${esc(t)}” নামে সাধারণ অনুদানের রসিদ হবে।</small>`:''};
+ $('[name=who]').oninput=show;show();
+ form('#f',async v=>{v.amount=num(v.amount);if(!v.amount)throw Error('টাকার পরিমাণ লিখুন');const t=v.who.trim(),{x,many}=find(t);
+  if(many)throw Error('একই নামে একাধিক দাতা আছেন। তালিকা থেকে বেছে নিন।');
+  const name=x?x.name:t,type=x?KINDS[0]:/অনিচ্ছুক/.test(t)?KINDS[3]:KINDS[1],date=v.date||today(),mobile=en(v.mobile||'');if(!name)throw Error('নাম লিখুন');if(mobile&&!/^01[3-9]\d{8}$/.test(mobile))throw Error('ফোন নম্বর ১১ সংখ্যার হতে হবে (যেমন 017XXXXXXXX), অথবা ঘরটি ফাঁকা রাখুন');
+  if(!confirm(`${name}\n${tk(v.amount)}\nজমা করবেন?`))return;localStorage.by=v.by;
+  const p={type,amount:v.amount,date,month:x?(MONTHS.includes(date.slice(0,7))?date.slice(0,7):MONTHS[0]):'',method:v.method,txn:'',by:v.by,memo:'',mobile,
+   name,guardian:x?x.guardian:'',address:x?x.address:'',donor:x?x.id:null,id:S.nextId++,no:'MPM-'+String(++S.receipt).padStart(5,'0')};
   S.payments.push(p);await save('জমা '+p.no);location.hash='receipt/'+p.id})};
 
 V.appeal=async()=>{await document.fonts.ready;const c=document.createElement('canvas');c.width=1080;c.height=1080;const g=c.getContext('2d');g.textAlign='center';
  const box=(y,h,col)=>{g.fillStyle=col;g.fillRect(0,y,1080,h)},text=(t,y,s,col,w=600)=>{g.fillStyle=col;g.font=`${w} ${s}px 'SolaimanLipi','Noto Sans Bengali',sans-serif`;g.fillText(t,540,y,1000)};
- box(0,1080,'#F1F8F5');box(0,330,'#0B5D3B');box(330,12,'#D4AF37');
- text('মধ্য পরান জামে মসজিদ',140,76,'#fff',700);text('মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · স্থাপিত ১৯৫৭',215,36,'#fff',400);text('নির্মাণকাজে সাহায্যের আবেদন',290,46,'#f3dd8c');
+ box(0,1080,'#F1F8F5');box(0,330,'#ffffff');box(330,12,'#D4AF37');const lg=new Image();lg.src='logo.png';await lg.decode();g.drawImage(lg,540-lg.width*195/lg.height/2,8,lg.width*195/lg.height,195);
+ text('নির্মাণকাজে সাহায্যের আবেদন',262,46,'#0B5D3B');text('মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · স্থাপিত ১৯২০',311,28,'#4d5f56',400);
  text('আল্লাহর ঘর নির্মাণে আপনিও শরিক হোন',440,48,'#0B5D3B');
  const p=overall();if(p){text('কাজের অগ্রগতি '+bn(p)+'%',530,40,'#16251e');g.fillStyle='#d9e8e1';g.fillRect(190,560,700,34);g.fillStyle='#D4AF37';g.fillRect(190,560,7*p,34)}
  g.fillStyle='#fff';g.fillRect(250,600,580,80);
@@ -210,11 +208,11 @@ function remind(d){if(!due(d)||!/^01[3-9]\d{8}$/.test(d.mobile))return'';
  return`<div class="card"><b>বকেয়া স্মরণ করান</b><a class="btn alt" href="https://wa.me/88${d.mobile}?text=${t}" target="_blank" rel="noopener">WhatsApp বার্তা</a><a class="btn alt" href="sms:${d.mobile}?body=${t}">SMS</a></div>`}
 
 V.login=()=>{
- if(!isAdmin()){M.innerHTML=`<h2>অ্যাডমিন লগইন</h2><form id="f" class="card">${select('আপনার নাম','name',S.admins.map(a=>a.name))}${field('পাসওয়ার্ড','pw','','type="password" required autocomplete="current-password"')}<button>প্রবেশ করুন</button></form>`;
+ if(!isAdmin()){M.innerHTML=`<h2>অ্যাডমিন প্যানেল</h2><p>প্রবেশ করতে নাম ও পাসওয়ার্ড দিন।</p><form id="f" class="card">${select('আপনার নাম','name',S.admins.map(a=>a.name))}${field('পাসওয়ার্ড','pw','','type="password" required autocomplete="current-password"')}<button>প্রবেশ করুন</button></form>`;
   return form('#f',async v=>{if(tries>=5){await new Promise(r=>setTimeout(r,30000));tries=0}
    const a=S.admins.find(x=>x.name===v.name);if(!a||await hashPw(v.pw,a.salt)!==a.hash){tries++;throw Error('পাসওয়ার্ড সঠিক নয়')}
    tries=0;ADMIN=a.name;location.hash='home';route()})}
- M.innerHTML=`<h2>অ্যাডমিন</h2>${S.admins.map((a,i)=>`<div class="card key"><b>${esc(a.name)}</b>${S.admins.length>1?`<a href="#" data-del="${i}">সরান</a>`:''}</div>`).join('')}
+ M.innerHTML=`<h2>অ্যাডমিন প্যানেল</h2>${ADMIN?`<div class="card">প্রবেশ করেছেন: <b>${esc(ADMIN)}</b></div>`:''}${S.admins.map((a,i)=>`<div class="card key"><b>${esc(a.name)}</b>${S.admins.length>1?`<a href="#" data-del="${i}">সরান</a>`:''}</div>`).join('')}
  <form id="f" class="card"><b>${S.admins.length?'নতুন অ্যাডমিন যোগ করুন':'প্রথম অ্যাডমিন তৈরি করুন'}</b>${field('নাম','name','','required')}${field('পাসওয়ার্ড (অন্তত ৬ অক্ষর)','pw','','type="password" required autocomplete="new-password"')}<button>যোগ করুন</button><small>পাসওয়ার্ড লিখে নিরাপদ জায়গায় রাখুন।</small></form>
  ${ADMIN?'<button id="out" class="alt">লগআউট (দর্শক মোড)</button>':''}`;
  form('#f',async v=>{const name=v.name.trim();if(!name||v.pw.length<6)throw Error('নাম ও অন্তত ৬ অক্ষরের পাসওয়ার্ড দিন');if(S.admins.some(a=>a.name===name))throw Error('এই নামে অ্যাডমিন আছে');
@@ -233,11 +231,11 @@ function words(n){if(n<100)return W[n];for(const[v,t]of[[1e7,'কোটি'],[1e
 
 V.receipt=async id=>{const p=S.payments.find(x=>x.id===+id),d=S.donors.find(x=>x.id===p.donor);
  await document.fonts.ready;const c=document.createElement('canvas');c.width=900;c.height=1000;const g=c.getContext('2d');
- g.fillStyle='#fff';g.fillRect(0,0,900,1000);g.fillStyle='#0B5D3B';g.fillRect(0,0,900,140);g.fillStyle='#D4AF37';g.fillRect(0,140,900,8);
+ g.fillStyle='#fff';g.fillRect(0,0,900,1000);g.fillStyle='#ffffff';g.fillRect(0,0,900,200);g.fillStyle='#D4AF37';g.fillRect(0,200,900,8);const lg=new Image();lg.src='logo.png';await lg.decode();g.drawImage(lg,450-lg.width*130/lg.height/2,10,lg.width*130/lg.height,130);
  const text=(t,x,y,s=30,col='#16251e')=>{g.fillStyle=col;g.font=`${s}px 'SolaimanLipi','Noto Sans Bengali',sans-serif`;g.fillText(t,x,y,880-x)};
- g.textAlign='center';text('মধ্য পরান জামে মসজিদ',450,65,46,'#fff');text('মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · স্থাপিত ১৯৫৭',450,112,26,'#fff');text('অনুদান রসিদ',450,205,36,'#0B5D3B');g.textAlign='left';
+ g.textAlign='center';text('মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · স্থাপিত ১৯২০',450,180,26,'#4d5f56');text('অনুদান রসিদ',450,255,36,'#0B5D3B');g.textAlign='left';
  [['রসিদ নম্বর',p.no],['তারিখ',bn(p.date)],['দাতার নাম',nameOf(p)],['পিতা/স্বামী',p.guardian??d?.guardian],['ঠিকানা',p.address??d?.address],['বাবদ',kindOf(p)],['কিস্তির মাস',p.month&&month(p.month)],['অনুদানের পরিমাণ',tk(p.amount)],['কথায়',words(p.amount)+' টাকা মাত্র'],['মাধ্যম',p.method],['Transaction ID',p.txn],['গ্রহণকারী',p.by],['মন্তব্য',p.memo]]
-  .filter(r=>r[1]).forEach(([l,v],i)=>{text(l+':',60,270+i*48,28,'#5c6f66');text(v,320,270+i*48)});
+  .filter(r=>r[1]).forEach(([l,v],i)=>{text(l+':',60,310+i*46,28,'#5c6f66');text(v,320,310+i*46)});
  text('স্বাক্ষর: ______________________',500,930);
  if(p.void){g.save();g.translate(450,520);g.rotate(-.4);g.textAlign='center';text('বাতিল',0,0,150,'rgba(190,0,0,.55)');g.restore()}
  const url=c.toDataURL('image/jpeg',.92);
@@ -247,8 +245,9 @@ V.receipt=async id=>{const p=S.payments.find(x=>x.id===+id),d=S.donors.find(x=>x
  if($('#vd'))$('#vd').onclick=()=>voidIt(p,'রসিদ '+p.no)};
 
 const NATIVE=()=>!!window.Capacitor?.isNativePlatform?.();
+const PLUG={};const plug=n=>PLUG[n]||(PLUG[n]=Capacitor.registerPlugin(n));
 async function nativeSave(blob,name){try{const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
- const P=Capacitor.Plugins,{uri}=await P.Filesystem.writeFile({path:name,data,directory:'CACHE'});await P.Share.share({title:name,files:[uri],dialogTitle:'সেভ বা পাঠান'});return true}
+ const{uri}=await plug('Filesystem').writeFile({path:name,data,directory:'CACHE'});await plug('Share').share({title:name,files:[uri],dialogTitle:'সেভ বা পাঠান'});return true}
  catch(e){if(/cancel/i.test(String(e.message||e)))return false;alert('ফাইল সেভ হয়নি: '+(e.message||e));return false}}
 async function give(blob,name){if(NATIVE())return nativeSave(blob,name);const f=new File([blob],name,{type:blob.type});
  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){if(e.name==='AbortError')return false}}
@@ -298,7 +297,7 @@ async function importData(j){
  else throw Error('অচেনা ফাইল');
  location.hash='home';route()}
 
-function route(){let[p,id]=location.hash.slice(1).split('/');const ok=isAdmin();document.body.classList.toggle('viewer',!ok);
+function route(){let[p,id]=location.hash.slice(1).split('/');const ok=isAdmin();document.body.classList.toggle('viewer',!ok);$('#pf').classList.toggle('in',!!ADMIN);
  if(!ok&&!PUBLIC.includes(p))p='login';(V[p]||V.home)(id);scrollTo(0,0);
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(p||'home')))}
 onhashchange=route;load().then(route);
