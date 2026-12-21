@@ -1,50 +1,43 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
-      - name: Prepare web files
+      - name: প্রজেক্ট তৈরি
         run: |
-          mkdir -p www
-          cp index.html app.js manifest.json sw.js *.png www/ 2>/dev/null || true
-
-      - name: Setup Capacitor & Android
+          mkdir -p www assets
+          cp index.html app.js sw.js manifest.json donor-list.json icon-192.png icon-512.png bkash.png nagad.png logo.png www/
+          pip install --break-system-packages pillow || pip install pillow || true
+          python3 -c "from PIL import Image;Image.open('icon-512.png').resize((1024,1024)).save('assets/icon-only.png')"
+          cat > package.json <<'EOF'
+          {"name":"poran-mosque","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"^6.2.0","@capacitor/core":"^6.2.0","@capacitor/filesystem":"^6.0.0","@capacitor/share":"^6.0.0"},"devDependencies":{"@capacitor/cli":"^6.2.0"}}
+          EOF
+          cat > capacitor.config.json <<'EOF'
+          {"appId":"org.poranmosque.app","appName":"মধ্য পরান মসজিদ","webDir":"www","server":{"androidScheme":"https"}}
+          EOF
+      - run: npm install
+      - run: npx cap add android
+      - name: অবস্থান ও আইকন
         run: |
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap init "Madhya Poran Mosque" "com.madhyaporan.mosque" --web-dir www
-          npx cap add android
-          npx cap sync android
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          sed -i '/<application/i <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />' android/app/src/main/AndroidManifest.xml
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF' || echo "আইকন বসেনি, ডিফল্ট থাকবে"
+      - run: npx cap sync android
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
-          name: madhya-poran-mosque-apk
+          name: poran-mosque-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
