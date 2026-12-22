@@ -20,24 +20,47 @@ jobs:
       - name: প্রজেক্ট তৈরি
         run: |
           mkdir -p www assets
-          cp index.html app.js sw.js manifest.json donor-list.json icon-192.png icon-512.png bkash.png nagad.png logo.png www/
+          cp index.html app.js sw.js manifest.json seed.json donor-list.json *.png *.jpg www/ 2>/dev/null || true
+          if [ -f debug.keystore ]; then
+            mkdir -p ~/.android
+            cp debug.keystore ~/.android/debug.keystore
+          fi
           pip install --break-system-packages pillow || pip install pillow || true
           python3 - << 'PYEOF'
+          import os
           from PIL import Image
-          logo = Image.open('logo.png').convert('RGBA')
-          w, h = logo.size
-          scale = min(700 / w, 700 / h)
+
+          icon_src = 'App-Icon.jpg' if os.path.exists('App-Icon.jpg') else 'logo.png'
+          icon = Image.open(icon_src).convert('RGBA')
+          w, h = icon.size
+          scale = min(740 / w, 740 / h)
           nw, nh = int(w * scale), int(h * scale)
-          resized = logo.resize((nw, nh), Image.LANCZOS)
+          resized = icon.resize((nw, nh), Image.LANCZOS)
           pos = ((1024 - nw) // 2, (1024 - nh) // 2)
+
           bg = Image.new('RGBA', (1024, 1024), (255, 255, 255, 255))
           bg.save('assets/icon-background.png')
+
           fg = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
           fg.paste(resized, pos, resized)
           fg.save('assets/icon-foreground.png')
-          only = bg.copy()
-          only.paste(resized, pos, resized)
+
+          only = icon.resize((1024, 1024), Image.LANCZOS) if icon_src == 'App-Icon.jpg' else bg.copy()
+          if icon_src != 'App-Icon.jpg':
+            only.paste(resized, pos, resized)
           only.save('assets/icon-only.png')
+
+          if os.path.exists('splash.jpg'):
+            sp = Image.open('splash.jpg').convert('RGB')
+            sw, sh = sp.size
+            sscale = max(2732 / sw, 2732 / sh)
+            snw, snh = int(sw * sscale), int(sh * sscale)
+            sp_resized = sp.resize((snw, snh), Image.LANCZOS)
+            left = (snw - 2732) // 2
+            top = (snh - 2732) // 2
+            sp_crop = sp_resized.crop((left, top, left + 2732, top + 2732))
+            sp_crop.save('assets/splash.png')
+            sp_crop.save('assets/splash-dark.png')
           PYEOF
           cat > package.json <<'EOF'
           {"name":"poran-mosque","version":"1.0.0","private":true,"dependencies":{"@capacitor/android":"^6.2.0","@capacitor/core":"^6.2.0","@capacitor/filesystem":"^6.0.0","@capacitor/share":"^6.0.0"},"devDependencies":{"@capacitor/cli":"^6.2.0"}}
@@ -50,7 +73,7 @@ jobs:
       - name: অবস্থান ও আইকন
         run: |
           sed -i '/<application/i <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />' android/app/src/main/AndroidManifest.xml
-          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF' --splashBackgroundColor '#FFFFFF'
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
