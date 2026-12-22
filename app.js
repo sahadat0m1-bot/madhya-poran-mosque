@@ -13,10 +13,40 @@ const empty=()=>({app:'poran-mosque',donors:[],payments:[],tx:[],notes:[],log:[]
 let S=empty(),DB;
 
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const FB_URL='https://modhoparanjamemosjid-default-rtdb.asia-southeast1.firebasedatabase.app/state.json';
+const toArr=x=>Array.isArray(x)?x:(x&&typeof x==='object'?Object.values(x):[]);
+function normState(raw){const e=empty(),d={...e,...(raw||{})};
+  for(const k of ['donors','payments','tx','notes','log','history','admins','meatOld'])d[k]=toArr(d[k]);
+  d.stages=toArr(d.stages).length?toArr(d.stages):e.stages;
+  d.contacts=toArr(d.contacts).length?toArr(d.contacts):e.contacts;
+  const m=d.meat&&typeof d.meat==='object'?d.meat:e.meat;
+  d.meat={season:m.season||e.meat.season,items:toArr(m.items)};
+  const inf=d.info&&typeof d.info==='object'?d.info:e.info;
+  d.info={address:inf.address||e.info.address,year:inf.year||e.info.year,people:toArr(inf.people).length?toArr(inf.people):e.info.people};
+  return d}
+function idbPut(val){return new Promise(ok=>{if(!DB)return ok();const t=DB.transaction('s','readwrite');t.objectStore('s').put(val,'state');t.oncomplete=ok;t.onabort=()=>ok()})}
+async function fbPush(val){try{const r=await fetch(FB_URL,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(val)});if(!r.ok)throw Error(r.status)}catch(err){console.warn('Firebase sync push failed:',err)}}
+async function fbPull(){try{const r=await fetch(FB_URL,{cache:'no-store'});if(!r.ok)return null;const d=await r.json();return d&&typeof d==='object'?d:null}catch(err){console.warn('Firebase sync pull failed:',err);return null}}
+let fbSrc=null,fbLastJson='';
+window.syncNow=async()=>{const remote=await fbPull();if(remote&&remote.app==='poran-mosque'){const next=normState(remote);fbLastJson=JSON.stringify(next);S=next;await idbPut(S);route()}};
+function fbListen(){if(typeof EventSource==='undefined'||fbSrc)return;
+  try{fbSrc=new EventSource(FB_URL);
+    fbSrc.addEventListener('put',async e=>{try{const msg=JSON.parse(e.data);if(!msg||!msg.data||typeof msg.data!=='object')return;
+      const fresh=msg.path==='/'?msg.data:await fbPull();
+      if(fresh&&fresh.app==='poran-mosque'){const next=normState(fresh);const js=JSON.stringify(next);if(js===fbLastJson)return;fbLastJson=js;S=next;await idbPut(S);
+        const ae=document.activeElement;if(!ae||!/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))route()}}catch(_){}});
+    fbSrc.onerror=()=>{try{fbSrc.close()}catch(_){}fbSrc=null;setTimeout(fbListen,10000)};
+  }catch(_){}}
 async function load(){const o=indexedDB.open('mosque',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');DB=await req(o);
-  S={...empty(),...await req(DB.transaction('s').objectStore('s').get('state'))};navigator.storage?.persist?.()}
-function save(what){if(what)S.log.push({at:new Date().toISOString(),what,by:ADMIN});
-  return new Promise(ok=>{const t=DB.transaction('s','readwrite');t.objectStore('s').put(S,'state');t.oncomplete=ok;t.onabort=()=>alert('সংরক্ষণ হয়নি! ফোনের জায়গা দেখুন।')})}
+  S=normState(await req(DB.transaction('s').objectStore('s').get('state')));navigator.storage?.persist?.();
+  const remote=await fbPull();
+  if(remote&&remote.app==='poran-mosque'){S=normState(remote);fbLastJson=JSON.stringify(S);await idbPut(S)}
+  else if(remote===null&&(S.donors.length||S.payments.length||S.tx.length||S.admins.length)){fbLastJson=JSON.stringify(S);await fbPush(S)}
+  fbListen()}
+async function save(what){if(what)S.log.push({at:new Date().toISOString(),what,by:ADMIN});
+  S.updatedAt=new Date().toISOString();fbLastJson=JSON.stringify(S);
+  await new Promise(ok=>{const t=DB.transaction('s','readwrite');t.objectStore('s').put(S,'state');t.oncomplete=ok;t.onabort=()=>alert('সংরক্ষণ হয়নি! ফোনের জায়গা দেখুন।')});
+  await fbPush(S)}
 
 const KINDS=['কিস্তি','সাধারণ অনুদান','বিশেষ অনুদান','নাম প্রকাশে অনিচ্ছুক অনুদান'];
 const kindOf=p=>p.type||KINDS[0];
@@ -246,7 +276,7 @@ V.receipt=async id=>{const p=S.payments.find(x=>x.id===+id),d=S.donors.find(x=>x
  if($('#vd'))$('#vd').onclick=()=>voidIt(p,'রসিদ '+p.no)};
 
 const NATIVE=()=>!!window.Capacitor?.isNativePlatform?.();
-const PLUG={};const plug=n=>PLUG[n]||(PLUG[n]=Capacitor.registerPlugin(n));
+const PLUG={};const plug=n=>PLUG[n]||(PLUG[n]=window.Capacitor?.Plugins?.[n]||window.Capacitor?.registerPlugin?.(n));
 async function nativeSave(blob,name){try{const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(blob)});
  const{uri}=await plug('Filesystem').writeFile({path:name,data,directory:'CACHE'});await plug('Share').share({title:name,files:[uri],dialogTitle:'সেভ বা পাঠান'});return true}
  catch(e){if(/cancel/i.test(String(e.message||e)))return false;alert('ফাইল সেভ হয়নি: '+(e.message||e));return false}}
