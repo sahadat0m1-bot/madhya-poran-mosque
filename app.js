@@ -7,45 +7,22 @@ const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOStr
 const MONTHS=['2026-11','2026-12','2027-01','2027-02','2027-03','2027-04','2027-05','2027-06','2027-07','2027-08','2027-09','2027-10'];
 const MN='জানুয়ারি ফেব্রুয়ারি মার্চ এপ্রিল মে জুন জুলাই আগস্ট সেপ্টেম্বর অক্টোবর নভেম্বর ডিসেম্বর'.split(' ');
 const month=k=>MN[+k.slice(5)-1]+' '+bn(k.slice(0,4));
-const empty=()=>({app:'poran-mosque',donors:[],payments:[],tx:[],notes:[],log:[],nextId:1,receipt:0,lastBackup:'',history:[],admins:[],
+const empty=()=>({app:'poran-mosque',donors:[],payments:[],tx:[],notes:[],log:[],nextId:1,receipt:0,lastBackup:'',history:[],admins:[],meat:{season:'কুরবানীর মাংস বিতরণ',items:[]},meatOld:[],contacts:[['জাতীয় জরুরী সেবা','পুলিশ, ফায়ার সার্ভিস, অ্যাম্বুলেন্স','999'],['নারী ও শিশু নির্যাতন প্রতিরোধ হেল্পলাইন','','109'],['স্বাস্থ্য বাতায়ন','স্বাস্থ্য পরামর্শ','16263'],['ফায়ার সার্ভিস','অগ্নিকাণ্ড','16163'],['সরকারি তথ্য সেবা','','333'],['দুর্নীতি দমন কমিশন (দুদক)','','106'],['ইউনিয়ন পরিষদ / থানা','নম্বর যোগ করুন',''],['নিকটস্থ হাসপাতাল / ডাক্তার','নম্বর যোগ করুন','']].map(([title,note,number],i)=>({id:'c'+i,title,note,number})),
+ info:{address:'মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা',year:'১৯২০',people:[['ইমাম','ইমাম'],['মুয়াজ্জিন','মুয়াজ্জিন'],['কমিটি','সভাপতি'],['কমিটি','সহ-সভাপতি'],['কমিটি','সাধারণ সম্পাদক'],['কমিটি','কোষাধ্যক্ষ']].map(([group,role],i)=>({id:'p'+i,group,role,name:'',mobile:''}))},
  stages:['ভিত্তি (বেজ)','কলাম ও দেয়াল','ছাদ ঢালাই','পলেস্তারা','মেঝে ও টাইলস','দরজা ও জানালা','বিদ্যুৎ ও পানি','রং ও ফিনিশিং'].map((name,i)=>({name,p:0,now:i===0}))});
 let S=empty(),DB;
 
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-const FB_URL='https://modhoparanjamemosjid-default-rtdb.asia-southeast1.firebasedatabase.app/state.json';
-const toArr=x=>Array.isArray(x)?x:(x&&typeof x==='object'?Object.values(x):[]);
-function normState(raw){const e=empty(),d={...e,...(raw||{})};
-  for(const k of ['donors','payments','tx','notes','log','history','admins'])d[k]=toArr(d[k]);
-  d.stages=toArr(d.stages).length?toArr(d.stages):e.stages;return d}
-function idbPut(val){return new Promise(ok=>{if(!DB)return ok();const t=DB.transaction('s','readwrite');t.objectStore('s').put(val,'state');t.oncomplete=ok;t.onabort=()=>ok()})}
-async function fbPush(val){try{const r=await fetch(FB_URL,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(val)});if(!r.ok)throw Error(r.status)}catch(err){console.warn('Firebase sync push failed:',err)}}
-async function fbPull(){try{const r=await fetch(FB_URL,{cache:'no-store'});if(!r.ok)return null;const d=await r.json();return d&&typeof d==='object'?d:null}catch(err){console.warn('Firebase sync pull failed:',err);return null}}
-let fbSrc=null,fbLastJson='';
-function fbListen(){if(typeof EventSource==='undefined'||fbSrc)return;
-  try{fbSrc=new EventSource(FB_URL);
-    fbSrc.addEventListener('put',async e=>{try{const msg=JSON.parse(e.data);if(!msg||!msg.data||typeof msg.data!=='object')return;
-      if(msg.path==='/'){const next=normState(msg.data);const js=JSON.stringify(next);if(js===fbLastJson)return;fbLastJson=js;S=next;await idbPut(S);
-        const ae=document.activeElement;if(!ae||!/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))route()}
-      else{const fresh=await fbPull();if(fresh){const next=normState(fresh);const js=JSON.stringify(next);if(js!==fbLastJson){fbLastJson=js;S=next;await idbPut(S);
-        const ae=document.activeElement;if(!ae||!/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))route()}}}}catch(_){}});
-    fbSrc.onerror=()=>{try{fbSrc.close()}catch(_){}fbSrc=null;setTimeout(fbListen,10000)};
-  }catch(_){}}
 async function load(){const o=indexedDB.open('mosque',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');DB=await req(o);
-  S=normState(await req(DB.transaction('s').objectStore('s').get('state')));navigator.storage?.persist?.();
-  const remote=await fbPull();
-  if(remote&&remote.app==='poran-mosque'){S=normState(remote);fbLastJson=JSON.stringify(S);await idbPut(S)}
-  else if(remote===null&&(S.donors.length||S.payments.length||S.tx.length||S.admins.length)){fbLastJson=JSON.stringify(S);await fbPush(S)}
-  fbListen()}
-async function save(what){if(what)S.log.push({at:new Date().toISOString(),what,by:ADMIN});
-  S.updatedAt=new Date().toISOString();fbLastJson=JSON.stringify(S);
-  await new Promise(ok=>{const t=DB.transaction('s','readwrite');t.objectStore('s').put(S,'state');t.oncomplete=ok;t.onabort=()=>alert('সংরক্ষণ হয়নি! ফোনের জায়গা দেখুন।')});
-  await fbPush(S)}
+  S={...empty(),...await req(DB.transaction('s').objectStore('s').get('state'))};navigator.storage?.persist?.()}
+function save(what){if(what)S.log.push({at:new Date().toISOString(),what,by:ADMIN});
+  return new Promise(ok=>{const t=DB.transaction('s','readwrite');t.objectStore('s').put(S,'state');t.oncomplete=ok;t.onabort=()=>alert('সংরক্ষণ হয়নি! ফোনের জায়গা দেখুন।')})}
 
 const KINDS=['কিস্তি','সাধারণ অনুদান','বিশেষ অনুদান','নাম প্রকাশে অনিচ্ছুক অনুদান'];
 const kindOf=p=>p.type||KINDS[0];
 const nameOf=p=>p.name||S.donors.find(d=>d.id===p.donor)?.name||'';
 let ADMIN='',tries=0;
-const isAdmin=()=>!S.admins.length||!!ADMIN, PUBLIC=['','home','money','work','appeal','login'];
+const isAdmin=()=>!S.admins.length||!!ADMIN, PUBLIC=['','home','money','work','appeal','login','donors','donor','receipts','receipt','meat','contact','info'];
 async function hashPw(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
  return [...new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:150000},k,256))].map(b=>b.toString(16).padStart(2,'0')).join('')}
 const live=a=>a.filter(x=>!x.void), sum=a=>a.reduce((t,x)=>t+x.amount,0);
@@ -60,7 +37,7 @@ function form(sel,fn){$(sel).onsubmit=async e=>{e.preventDefault();const b=e.tar
 const METHODS=['হাতে হাতে','বিকাশ','নগদ (Nagad)','ব্যাংক','অন্যান্য'];
 
 const V={};
-const ICON={home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',plus:'M12 5v14M5 12h14',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c2.5.5 4 2.5 4 6',
+const ICON={phone:'M6.6 3h3l1.5 4.5-2 1.5a12 12 0 006 6l1.5-2L21 14.5v3a3 3 0 01-3.3 3A17 17 0 013.5 6.3 3 3 0 016.6 3zM15 3a6 6 0 016 6M15 7a2 2 0 012 2',mosque:'M3 21v-8h18v8M6 13a6 6 0 0112 0M12 7V3M10.500 4.500h3M3 21h18',gift:'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C10 3 6 4 7.500 7M12 7c2-4 6-3 4.500 0',home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',plus:'M12 5v14M5 12h14',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c2.5.5 4 2.5 4 6',
  receipt:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',money:'M3 7h18v12H3zM3 7l13-4v4M16 13h2',work:'M4 21V9l8-5 8 5v12M9 21v-6h6v6',save:'M12 3v12M7 10l5 5 5-5M4 21h16'};
 const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const pct=(a,b)=>b?Math.min(100,Math.round(a*100/b)):0;
@@ -142,19 +119,19 @@ function ticker(){const last=live(S.payments).slice(-5).reverse();
 V.home=()=>{const ins=sum(live(S.payments).filter(p=>kindOf(p)===KINDS[0])),other=sum(live(S.payments))-ins,inc=ins+other+sum(live(S.tx).filter(t=>t.kind==='আয়')),exp=sum(live(S.tx).filter(t=>t.kind==='ব্যয়')),m=today().slice(0,7);
  const pledge=S.donors.reduce((t,d)=>t+(d.pledge||0),0),left=S.donors.reduce((t,d)=>t+due(d),0),got=pledge-left;
  const by=MONTHS.map(k=>sum(live(S.payments).filter(p=>p.date.startsWith(k)))),top=Math.max(...by,1);
- const tiles=[['new','plus','টাকা জমা'],['donors','users','দাতা'],['receipts','receipt','রসিদ'],['money','money','আয়-ব্যয়'],['work','work','নির্মাণ'],['data','save','Backup']];
+ const tiles=[['new','plus','টাকা জমা','নতুন রসিদ কাটুন'],['donors','users','দাতা','তালিকা ও যোগাযোগ'],['receipts','receipt','রসিদ','পুরোনো রসিদ খুঁজুন'],['money','money','আয়-ব্যয়','হিসাব ও চার্ট'],['work','work','নির্মাণ','কাজের অগ্রগতি'],['meat','gift','মাংস বিতরণ','কুরবানীর তালিকা'],['data','save','Backup','তথ্য সংরক্ষণ'],['contact','phone','জরুরী যোগাযোগ','জরুরী প্রয়োজনে যোগাযোগ'],['info','mosque','মসজিদের তথ্য','ইমাম, মুয়াজ্জিন ও কমিটি']];
  const stat=(l,v)=>`<div class="card"><small>${l}</small><b>${v}</b></div>`;
  const recent=S.payments.slice(-4).reverse();
  M.innerHTML=`${ticker()}<button class="hadith" id="hd" aria-label="পরের হাদিস"><span>হাদিসের বাণী</span><q>${HADITH[hadith][0]}</q><cite>${HADITH[hadith][1]}</cite></button>
  <section class="hero"><small>বর্তমান তহবিল</small><strong>${tk(inc-exp)}</strong><div class="split"><span>মোট আয় <b>${tk(inc)}</b></span><span>মোট ব্যয় <b>${tk(exp)}</b></span></div></section>
- <div class="tiles">${tiles.map(([h,i,l])=>`<a href="#${h}">${icon(i)}<span>${l}</span></a>`).join('')}</div>
+ <div class="tiles">${tiles.map(([h,i,l,s])=>`<a href="#${h}">${icon(i)}<b>${l}</b><small>${s}</small></a>`).join('')}</div>
  <div class="card"><b>অঙ্গীকার আদায়ের অগ্রগতি · ${bn(pct(got,pledge))}%</b>${bar(pct(got,pledge))}<small>মোট অঙ্গীকার ${tk(pledge)} · বকেয়া ${tk(left)}</small></div>
  <div class="three">${stat('দাতা',bn(S.donors.length))}${stat('এ মাসে জমা',tk(sum(live(S.payments).filter(p=>p.date.startsWith(m)))))}${stat('অন্যান্য দান',tk(other))}</div>
  <section class="card donate"><b>মসজিদ নির্মাণে দান করুন</b><div class="logos"><img src="bkash.png" alt="বিকাশ"><img src="nagad.png" alt="নগদ"></div><small>বিকাশ ও নগদ পার্সোনাল (Send Money)</small><strong>01740180188</strong><button id="cp">নম্বর কপি করুন</button><a class="btn alt" href="#appeal">সাহায্যের আবেদন ছবি বানান</a></section>
- ${workCard()}<div class="adm"><h2>সাম্প্রতিক জমা</h2>${isAdmin()?recent.map(rcard).join('')||'<div class="card"><small>এখনো কোনো জমা নেই</small></div>':''}</div>
+ ${workCard()}<div><h2>সাম্প্রতিক জমা</h2>${recent.map(rcard).join('')||'<div class="card"><small>এখনো কোনো জমা নেই</small></div>'}</div>
  <h2>মাসভিত্তিক জমা</h2><div class="card chart">${MONTHS.map((k,i)=>`<div title="${month(k)}: ${tk(by[i])}"><span><i style="height:${by[i]*100/top}%"></i></span><small>${MN[+k.slice(5)-1].slice(0,3)}</small></div>`).join('')}</div>
  ${prayerHTML()}
- <footer>মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · প্রতিষ্ঠা ১৯২০<br>বিকাশ ও নগদ (পার্সোনাল) 01740180188<br>সর্বশেষ Backup: ${S.lastBackup?bn(S.lastBackup):'এখনো নেওয়া হয়নি'}</footer>`;
+ <footer>মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · প্রতিষ্ঠা ১৯২০<br>Made by <a class="mk" href="https://www.facebook.com/mdpalashsarker.43" target="_blank" rel="noopener">Md Palash Sarker</a></footer>`;
  $('#cp').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText('01740180188');b.textContent='কপি হয়েছে ✓'}catch{b.textContent='কপি হলো না, নম্বরটি চেপে ধরে কপি করুন'}};
  $('#hd').onclick=()=>showHadith(1);wirePrayer()};
 
@@ -170,7 +147,7 @@ const COL=['#0B5D3B','#138A83','#D4AF37','#7BAE7F','#C9733B','#5B7DB1','#9B6A9E'
 function donut(title,map){const e=Object.entries(map).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),t=e.reduce((a,x)=>a+x[1],0);let at=0;
  const g=e.map(([,v],i)=>`${COL[i%8]} ${at}% ${at+=v*100/t}%`).join(',');
  return`<div class="card"><b>${title}</b><div class="donut" style="background:${t?`conic-gradient(${g})`:'#e3efe9'}"><span>${tk(t)}</span></div>${e.map(([k,v],i)=>`<div class="key"><i style="background:${COL[i%8]}"></i>${esc(k)}<b>${tk(v)}</b></div>`).join('')||'<small>এখনো কোনো হিসাব নেই</small>'}</div>`}
-V.donors=()=>{M.innerHTML=`<a class="btn" href="#edit">+ নতুন দাতা</a><div class="card"><input id="q" placeholder="নাম, মোবাইল বা ক্রম লিখুন">${select('এলাকা','a',[['','সব এলাকা'],...[...new Set(S.donors.map(d=>d.address).filter(Boolean))]],'')}</div><p id="n"></p><div id="list"></div>`;
+V.donors=()=>{M.innerHTML=`<a class="btn adm" href="#edit">+ নতুন দাতা</a><div class="card"><input id="q" placeholder="নাম, মোবাইল বা ক্রম লিখুন">${select('এলাকা','a',[['','সব এলাকা'],...[...new Set(S.donors.map(d=>d.address).filter(Boolean))]],'')}</div><p id="n"></p><div id="list"></div>`;
  const draw=()=>{const q=$('#q').value.trim(),a=$('[name=a]').value;
   const r=S.donors.filter(d=>(!a||d.address===a)&&(!q||d.name.includes(q)||d.mobile.includes(en(q))||d.serial===en(q)));
   $('#n').textContent=bn(r.length)+' জন দাতা';
@@ -191,7 +168,7 @@ function monthStatus(d){const now=today().slice(0,7);return MONTHS.map(k=>{const
 V.donor=id=>{const d=S.donors.find(x=>x.id===+id);if(!d)return V.donors();
  M.innerHTML=`<section class="hero"><p>ক্রমিক ${bn(esc(d.serial||'—'))}</p><strong class="nm">${esc(d.name)}</strong><small>${esc([d.guardian,d.address].filter(Boolean).join(' · '))}</small><div class="split"><span>অঙ্গীকার <b>${d.pledge!=null?tk(d.pledge):'—'}</b></span><span>জমা <b>${tk(paid(d))}</b></span><span>বকেয়া <b>${tk(due(d))}</b></span></div></section>
  ${callable(d)?`<a class="btn" href="tel:${d.mobile}">${esc(d.name)} কে কল করুন (${d.mobile})</a>`:d.mobile?`<div class="card">মোবাইল ${esc(d.mobile)} — নম্বরটি যাচাই করুন</div>`:''}${d.pledge?`<div class="card row mid">${ring(pct(paid(d),d.pledge))}<div><b>অঙ্গীকার আদায়</b></div></div>`:''}${d.note?`<div class="card"><small>${esc(d.note)}</small></div>`:''}
- <a class="btn" href="#new/${d.id}">টাকা জমা নিন (রসিদ)</a><a class="btn alt" href="#edit/${d.id}">তথ্য সংশোধন</a>${remind(d)}
+ <div class="adm"><a class="btn" href="#new/${d.id}">টাকা জমা নিন (রসিদ)</a><a class="btn alt" href="#edit/${d.id}">তথ্য সংশোধন</a>${remind(d)}</div>
  <h2>মাসের হিসাব</h2><div class="months">${monthStatus(d)}</div><h2>এই দাতার রসিদ</h2>${S.payments.filter(p=>p.donor===d.id).reverse().map(rcard).join('')||'<p>তথ্য পাওয়া যায়নি</p>'}`};
 
 const callable=d=>/^01[3-9]\d{8}$/.test(d.mobile);
@@ -244,7 +221,7 @@ V.login=()=>{
  M.querySelectorAll('[data-del]').forEach(b=>b.onclick=async e=>{e.preventDefault();const a=S.admins[b.dataset.del];if(!confirm(a.name+' কে সরাবেন?'))return;S.admins.splice(b.dataset.del,1);if(a.name===ADMIN)ADMIN='';await save('অ্যাডমিন সরানো '+a.name);route()});
  if($('#out'))$('#out').onclick=()=>{ADMIN='';location.hash='home';route()}};
 
-V.receipts=()=>{M.innerHTML=`<a class="btn" href="#new">+ নতুন রসিদ</a><input id="q" placeholder="রসিদ নম্বর বা নাম লিখুন">${select('ধরন','k',[['','সব ধরন'],...KINDS],'')}<p id="n"></p><div id="list"></div>`;
+V.receipts=()=>{M.innerHTML=`<a class="btn adm" href="#new">+ নতুন রসিদ</a><input id="q" placeholder="রসিদ নম্বর বা নাম লিখুন">${select('ধরন','k',[['','সব ধরন'],...KINDS],'')}<p id="n"></p><div id="list"></div>`;
  const draw=()=>{const q=$('#q').value.trim(),k=$('[name=k]').value;
   const r=S.payments.filter(p=>(!k||kindOf(p)===k)&&(!q||nameOf(p).includes(q)||p.no.includes(en(q).toUpperCase()))).reverse();
   $('#n').textContent=`${bn(r.length)}টি রসিদ · মোট ${tk(sum(live(r)))} (বাতিল বাদে)`;pager($('#list'),r,rcard)};
@@ -263,7 +240,7 @@ V.receipt=async id=>{const p=S.payments.find(x=>x.id===+id),d=S.donors.find(x=>x
  text('স্বাক্ষর: ______________________',500,930);
  if(p.void){g.save();g.translate(450,520);g.rotate(-.4);g.textAlign='center';text('বাতিল',0,0,150,'rgba(190,0,0,.55)');g.restore()}
  const url=c.toDataURL('image/jpeg',.92);
- M.innerHTML=`<img src="${url}" alt="রসিদ ${esc(p.no)}"><button id="dl">JPG ছবি ডাউনলোড করুন</button><button id="sh" class="alt">রসিদ পাঠান (WhatsApp ইত্যাদি)</button><a class="btn" href="#new">+ আরেকটি রসিদ</a><a class="btn alt" href="${d?'#donor/'+d.id:'#receipts'}">${d?'দাতার পাতায় ফিরুন':'রসিদের তালিকা'}</a>${p.void?`<p>বাতিলের কারণ: ${esc(p.void)}</p>`:'<button id="vd" class="alt">ভুল হয়েছে: রসিদ বাতিল করুন</button>'}`;
+ M.innerHTML=`<img src="${url}" alt="রসিদ ${esc(p.no)}"><button id="dl">JPG ছবি ডাউনলোড করুন</button><button id="sh" class="alt">রসিদ পাঠান (WhatsApp ইত্যাদি)</button><a class="btn adm" href="#new">+ আরেকটি রসিদ</a><a class="btn alt" href="${d?'#donor/'+d.id:'#receipts'}">${d?'দাতার পাতায় ফিরুন':'রসিদের তালিকা'}</a>${p.void?`<p>বাতিলের কারণ: ${esc(p.void)}</p>`:'<button id="vd" class="alt adm">ভুল হয়েছে: রসিদ বাতিল করুন</button>'}`;
  $('#dl').onclick=()=>c.toBlob(b=>download(b,p.no+'.jpg'),'image/jpeg',.92);
  $('#sh').onclick=()=>c.toBlob(b=>give(b,p.no+'.jpg'),'image/jpeg',.92);
  if($('#vd'))$('#vd').onclick=()=>voidIt(p,'রসিদ '+p.no)};
@@ -306,6 +283,49 @@ V.work=()=>{const state=x=>x.p>=100?'সম্পন্ন':x.p>0||x.now?'চল
  form('#s',async v=>{const x=S.stages[v.i],p=+v.p;S.history.push({name:x.name,from:x.p,p,date:v.date,text:v.text});x.p=p;x.now=p<100;await save('নির্মাণ '+x.name+' '+p+'%');route()});
  form('#f',async v=>{S.notes.push({...v,id:S.nextId++});await save(v.type);route()})};
 
+const meatStat=()=>{const a=S.meat.items.filter(x=>!x.off),g=a.filter(x=>x.got);return{all:a.length,got:g.length,left:a.length-g.length}};
+V.meat=()=>{const m=meatStat(),p=m.all?Math.round(m.got*100/m.all):0;let f='all';
+ M.innerHTML=`<section class="hero"><p>${esc(S.meat.season)}</p><div class="row mid">${ring(p)}<div><strong>${bn(m.got)} / ${bn(m.all)}</strong><small>জনকে বিতরণ হয়েছে · বাকি ${bn(m.left)} জন</small></div></div></section>
+ <div class="adm"><a class="btn" href="#meatadd">+ নতুন নাম যোগ করুন</a><button id="fromd" class="alt">দাতা তালিকা থেকে নাম আনুন</button><button id="newm" class="alt">নতুন মৌসুমের তালিকা শুরু</button></div>
+ <div class="card"><input id="q" placeholder="নাম, এলাকা বা মোবাইল লিখুন"><div class="tabs">${[['all','সব'],['left','বাকি'],['got','পেয়েছেন'],['off','বাতিল']].map(([k,t])=>`<button data-f="${k}" class="${k==='all'?'cur':''}">${t}</button>`).join('')}</div></div><p id="n"></p><div id="list"></div>`;
+ const draw=()=>{const q=$('#q').value.trim();
+  const r=S.meat.items.filter(x=>(f==='off'?x.off:!x.off&&(f==='all'||(f==='got'?x.got:!x.got)))&&(!q||[x.name,x.address,x.guardian].some(v=>(v||'').includes(q))||(x.mobile||'').includes(en(q))));
+  $('#n').textContent=bn(r.length)+' জন';
+  pager($('#list'),r,x=>`<div class="card meat ${x.off?'void':''}"><div class="row mid pc"><div><b>${esc(x.name)}</b><small>${esc([x.guardian,x.address].filter(Boolean).join(' · '))}${x.shares>1?' · '+bn(x.shares)+' ভাগ':''}</small><small>${x.off?'বাতিল: '+esc(x.off):x.got?'✔ পেয়েছেন · '+bn(x.got):'বিতরণ বাকি'}</small></div>${callable(x)?`<a class="call" href="tel:${x.mobile}" aria-label="কল করুন"><svg viewBox="0 0 24 24"><path d="M6.6 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2L21 14.5v3a3 3 0 0 1-3.3 3A17 17 0 0 1 3.5 6.3 3 3 0 0 1 6.6 3z"/></svg></a>`:''}</div>
+   <div class="adm acts">${x.off?`<button data-a="on" data-i="${x.id}">তালিকায় ফিরিয়ে আনুন</button>`:`<button data-a="got" data-i="${x.id}" class="${x.got?'alt':''}">${x.got?'ভুল হয়েছে, ফেরান':'✔ দেওয়া হয়েছে'}</button><a class="btn alt" href="#meatadd/${x.id}">সংশোধন</a><button data-a="off" data-i="${x.id}" class="alt">বাতিল</button>`}</div></div>`)};
+ M.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{f=b.dataset.f;M.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('cur',x===b));draw()});$('#q').oninput=draw;draw();
+ $('#list').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const x=S.meat.items.find(y=>y.id===+b.dataset.i);if(!x)return;
+  if(b.dataset.a==='got'){if(x.got){if(!confirm(x.name+' — "পেয়েছেন" চিহ্ন তুলে নেবেন?'))return;x.got=''}else{x.got=today();x.by=ADMIN||''}await save('মাংস '+(x.got?'দেওয়া হয়েছে: ':'চিহ্ন ফেরানো: ')+x.name)}
+  else if(b.dataset.a==='off'){const why=prompt(x.name+' কে বাতিল করার কারণ লিখুন');if(!why?.trim())return;x.off=why.trim();await save('মাংস তালিকা থেকে বাতিল: '+x.name+' — '+x.off)}
+  else{x.off='';await save('মাংস তালিকায় ফেরানো: '+x.name)}V.meat()};
+ $('#fromd').onclick=async()=>{const have=new Set(S.meat.items.map(x=>x.donor).filter(Boolean)),add=S.donors.filter(d=>!have.has(d.id));
+  if(!add.length)return alert('দাতা তালিকার সবাই আগে থেকেই আছেন।');if(!confirm(bn(add.length)+' জন দাতার নাম মাংসের তালিকায় যোগ হবে। চালিয়ে যাবেন?\n(পরে যে কাউকে বাতিল করা যাবে)'))return;
+  add.forEach(d=>S.meat.items.push({id:S.nextId++,donor:d.id,name:d.name,guardian:d.guardian,address:d.address,mobile:d.mobile,shares:1,got:'',off:''}));await save('দাতা তালিকা থেকে মাংসের তালিকায় যোগ: '+add.length);V.meat()};
+ $('#newm').onclick=async()=>{const n=prompt('নতুন মৌসুমের নাম (যেমন: কুরবানী ১৪৪৮)');if(!n?.trim())return;if(!confirm('এখনকার তালিকা সংরক্ষণাগারে রাখা হবে (মুছবে না) এবং নতুন খালি তালিকা শুরু হবে।'))return;
+  S.meatOld.push(S.meat);S.meat={season:n.trim(),items:[]};await save('নতুন মাংস বিতরণ মৌসুম: '+n.trim());V.meat()}};
+V.meatadd=id=>{const x=S.meat.items.find(y=>y.id===+id)||{name:'',guardian:'',address:'',mobile:'',shares:1};
+ M.innerHTML=`<h2>${x.id?'তথ্য সংশোধন':'নতুন নাম'}</h2><form id="f">${field('নাম','name',x.name,'required')}${field('পিতা/স্বামীর নাম','guardian',x.guardian)}${field('এলাকা/ঠিকানা','address',x.address)}${field('মোবাইল (না থাকলে ফাঁকা)','mobile',x.mobile,'inputmode="tel"')}${field('কত ভাগ','shares',x.shares||1,'inputmode="numeric"')}<button>সংরক্ষণ করুন</button></form>`;
+ form('#f',async v=>{v.name=v.name.trim();if(!v.name)throw Error('নাম লিখুন');v.mobile=en(v.mobile).trim();if(v.mobile&&!/^01[3-9]\d{8}$/.test(v.mobile))throw Error('মোবাইল নম্বর ঠিক নয় (১১ সংখ্যা)');v.shares=num(v.shares,1)||1;
+  const dup=S.meat.items.find(y=>y.id!==x.id&&!y.off&&y.name===v.name&&(y.address||'')===(v.address||''));if(dup&&!confirm('একই নাম ও এলাকা আগে থেকেই আছে। তবুও যোগ করবেন?'))return;
+  if(x.id){Object.assign(x,v);await save('মাংসের তালিকায় সংশোধন: '+v.name)}else{S.meat.items.push({...v,id:S.nextId++,donor:null,got:'',off:''});await save('মাংসের তালিকায় নতুন: '+v.name)}location.hash='meat'})};
+const telOk=n=>/^\+?\d{3,15}$/.test(String(n||'').replace(/[\s-]/g,''));
+const telA=(n,l)=>telOk(n)?`<a class="call" href="tel:${String(n).replace(/[\s-]/g,'')}" aria-label="${esc(l)} কে কল করুন"><svg viewBox="0 0 24 24"><path d="M6.6 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2L21 14.5v3a3 3 0 0 1-3.3 3A17 17 0 0 1 3.5 6.3 3 3 0 0 1 6.6 3z"/></svg></a>`:'';
+V.contact=()=>{M.innerHTML=`<h2>জরুরী যোগাযোগ</h2><a class="btn adm" href="#contactedit">+ নতুন নম্বর যোগ করুন</a>
+ ${S.contacts.map(c=>`<div class="donor"><div class="card row mid pc"><div><b>${esc(c.title)}</b><small>${esc(c.note||'')}</small><b class="tel">${c.number?bn(esc(c.number)):'<small>নম্বর যোগ করা হয়নি</small>'}</b></div></div>${telA(c.number,c.title)}</div>
+ <div class="adm acts2"><a class="btn alt" href="#contactedit/${c.id}">সংশোধন</a><button data-d="${c.id}" class="alt">সরান</button></div>`).join('')}`;
+ M.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const c=S.contacts.find(x=>String(x.id)===b.dataset.d);if(!confirm(c.title+' তালিকা থেকে সরাবেন?'))return;S.contacts=S.contacts.filter(x=>x!==c);await save('জরুরী নম্বর সরানো: '+c.title);V.contact()})};
+V.contactedit=id=>{const c=S.contacts.find(x=>String(x.id)===id)||{title:'',number:'',note:''};
+ M.innerHTML=`<h2>${c.id?'সংশোধন':'নতুন নম্বর'}</h2><form id="f">${field('কার/কোন সেবার নম্বর','title',c.title,'required')}${field('নম্বর','number',c.number,'inputmode="tel"')}${field('বিবরণ (ঐচ্ছিক)','note',c.note)}<button>সংরক্ষণ করুন</button></form>`;
+ form('#f',async v=>{v.title=v.title.trim();if(!v.title)throw Error('নাম লিখুন');v.number=en(v.number).trim();if(v.number&&!telOk(v.number))throw Error('নম্বর ঠিক নয় (শুধু সংখ্যা)');
+  if(c.id)Object.assign(c,v);else S.contacts.push({...v,id:S.nextId++});await save('জরুরী নম্বর: '+v.title);location.hash='contact'})};
+V.info=()=>{const gs=['ইমাম','মুয়াজ্জিন','কমিটি'];
+ M.innerHTML=`<section class="hero"><p>মসজিদের তথ্য</p><strong>মধ্য পরান জামে মসজিদ</strong><small>${esc(S.info.address)} · স্থাপিত ${bn(S.info.year)}</small></section><a class="btn adm" href="#personedit">+ নতুন ব্যক্তি যোগ করুন</a>
+ ${gs.map(g=>`<h2>${g==='কমিটি'?'বর্তমান কমিটি':g}</h2>${S.info.people.filter(p=>p.group===g).map(p=>`<div class="donor"><div class="card row mid pc"><div><small>${esc(p.role)}</small><b>${p.name?esc(p.name):'<small>নাম যোগ করা হয়নি</small>'}</b>${p.mobile?`<small>${bn(esc(p.mobile))}</small>`:''}</div></div>${telA(p.mobile,p.name||p.role)}</div><div class="adm acts2"><a class="btn alt" href="#personedit/${p.id}">সংশোধন</a><button data-d="${p.id}" class="alt">সরান</button></div>`).join('')||'<div class="card"><small>তথ্য যোগ করা হয়নি</small></div>'}`).join('')}`;
+ M.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{const p=S.info.people.find(x=>String(x.id)===b.dataset.d);if(!confirm((p.name||p.role)+' কে তালিকা থেকে সরাবেন?'))return;S.info.people=S.info.people.filter(x=>x!==p);await save('মসজিদের তথ্য থেকে সরানো: '+(p.name||p.role));V.info()})};
+V.personedit=id=>{const p=S.info.people.find(x=>String(x.id)===id)||{group:'কমিটি',role:'সদস্য',name:'',mobile:''};
+ M.innerHTML=`<h2>${p.id?'সংশোধন':'নতুন ব্যক্তি'}</h2><form id="f">${select('বিভাগ','group',['ইমাম','মুয়াজ্জিন','কমিটি'],p.group)}${field('পদবি (যেমন: সভাপতি)','role',p.role,'required')}${field('নাম','name',p.name)}${field('মোবাইল (না থাকলে ফাঁকা)','mobile',p.mobile,'inputmode="tel"')}<button>সংরক্ষণ করুন</button></form>`;
+ form('#f',async v=>{v.role=v.role.trim();if(!v.role)throw Error('পদবি লিখুন');v.name=v.name.trim();v.mobile=en(v.mobile).trim();if(v.mobile&&!telOk(v.mobile))throw Error('মোবাইল নম্বর ঠিক নয়');
+  if(p.id)Object.assign(p,v);else S.info.people.push({...v,id:S.nextId++});await save('মসজিদের তথ্য: '+(v.name||v.role));location.hash='info'})};
 V.data=()=>{M.innerHTML=`<h2>Backup</h2><p>সব তথ্য শুধু এই ফোনে আছে। প্রতিবার টাকা জমা নেওয়ার দিন Backup নিয়ে অন্য কোথাও পাঠিয়ে রাখুন।</p><button id="bk">এখনই Backup নিন</button>
  <h2>ফাইল থেকে তথ্য আনুন</h2><p>Backup ফাইল অথবা দাতা তালিকার ফাইল বেছে নিন। আনার আগে সংখ্যা দেখানো হবে।</p><input type="file" id="in" accept=".json,.txt,application/json">`;
  $('#bk').onclick=async()=>{const old=S.lastBackup;S.lastBackup=today();if(await give(new Blob([JSON.stringify({...S,admins:[]})],{type:'text/plain'}),`mosque-backup-${today()}.txt`))await save('Backup');else S.lastBackup=old};
@@ -324,5 +344,19 @@ async function importData(j){
 function route(){let[p,id]=location.hash.slice(1).split('/');const ok=isAdmin();document.body.classList.toggle('viewer',!ok);$('#pf').classList.toggle('in',!!ADMIN);
  if(!ok&&!PUBLIC.includes(p))p='login';(V[p]||V.home)(id);scrollTo(0,0);
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(p||'home')))}
-onhashchange=route;load().then(route);
+// প্রথমবার চালুর সময় অ্যাপের সঙ্গে দেওয়া দাতা তালিকা একবারই বসে (পরে আর কখনো নয়)
+async function seedOnce(){if(S.seeded||S.donors.length)return;try{const r=await fetch('seed.json');if(!r.ok)return;const j=await r.json();
+ if(j.app!=='poran-register'||!j.donors?.length)return;j.donors.forEach(d=>S.donors.push({...d,id:S.nextId++,created:today()}));S.seeded=true;await save('অ্যাপের সঙ্গে দেওয়া দাতা তালিকা বসেছে: '+j.donors.length)}catch(x){}}
+onhashchange=route;load().then(seedOnce).then(route);
+// নিচে টেনে রিফ্রেশ (pull to refresh)
+(()=>{const el=document.createElement('div');el.id='ptr';el.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"/></svg>';document.body.appendChild(el);
+ let y0=null,dy=0,busy=false;
+ addEventListener('touchstart',e=>{y0=(scrollY<=0&&!busy&&e.touches.length===1&&!e.target.closest?.('input,select,textarea,[type=range]'))?e.touches[0].clientY:null;dy=0},{passive:true});
+ addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(dy<=0){el.style.opacity=0;return}
+  const d=Math.min(dy,110)*.6;el.style.opacity=Math.min(dy/80,1);el.style.transform=`translate(-50%,${d}px) rotate(${dy*3}deg)`},{passive:true});
+ addEventListener('touchend',async()=>{if(y0==null)return;const go=dy>90;y0=null;
+  if(!go){el.style.opacity=0;el.style.transform='translate(-50%,0)';return}
+  busy=true;el.classList.add('spin');el.style.transform='translate(-50%,56px)';el.style.opacity=1;
+  try{await load();route();if(window.syncNow)await syncNow()}catch(x){}
+  setTimeout(()=>{el.classList.remove('spin');el.style.opacity=0;el.style.transform='translate(-50%,0)';busy=false},700)})})();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
