@@ -30,25 +30,32 @@ jobs:
           import os
           from PIL import Image
 
-          icon_src = 'App-Icon.jpg' if os.path.exists('App-Icon.jpg') else 'logo.png'
-          icon = Image.open(icon_src).convert('RGBA')
-          w, h = icon.size
-          scale = min(740 / w, 740 / h)
-          nw, nh = int(w * scale), int(h * scale)
-          resized = icon.resize((nw, nh), Image.LANCZOS)
-          pos = ((1024 - nw) // 2, (1024 - nh) // 2)
-
-          bg = Image.new('RGBA', (1024, 1024), (255, 255, 255, 255))
-          bg.save('assets/icon-background.png')
-
-          fg = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-          fg.paste(resized, pos, resized)
-          fg.save('assets/icon-foreground.png')
-
-          only = icon.resize((1024, 1024), Image.LANCZOS) if icon_src == 'App-Icon.jpg' else bg.copy()
-          if icon_src != 'App-Icon.jpg':
-            only.paste(resized, pos, resized)
-          only.save('assets/icon-only.png')
+          if os.path.exists('App-Icon.jpg'):
+            icon = Image.open('App-Icon.jpg').convert('RGBA')
+            w, h = icon.size
+            s = max(1024 / w, 1024 / h)
+            nw, nh = int(w * s), int(h * s)
+            r = icon.resize((nw, nh), Image.LANCZOS)
+            l, t = (nw - 1024) // 2, (nh - 1024) // 2
+            full = r.crop((l, t, l + 1024, t + 1024))
+            full.save('assets/icon-only.png')
+            full.save('assets/icon-foreground.png')
+            Image.new('RGBA', (1024, 1024), (11, 93, 59, 255)).save('assets/icon-background.png')
+          else:
+            icon = Image.open('logo.png').convert('RGBA')
+            w, h = icon.size
+            s = min(740 / w, 740 / h)
+            nw, nh = int(w * s), int(h * s)
+            r = icon.resize((nw, nh), Image.LANCZOS)
+            pos = ((1024 - nw) // 2, (1024 - nh) // 2)
+            bg = Image.new('RGBA', (1024, 1024), (255, 255, 255, 255))
+            bg.save('assets/icon-background.png')
+            fg = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+            fg.paste(r, pos, r)
+            fg.save('assets/icon-foreground.png')
+            only = bg.copy()
+            only.paste(r, pos, r)
+            only.save('assets/icon-only.png')
 
           if os.path.exists('splash.jpg'):
             sp = Image.open('splash.jpg').convert('RGB')
@@ -73,7 +80,7 @@ jobs:
       - name: অবস্থান ও আইকন
         run: |
           sed -i '/<application/i <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />' android/app/src/main/AndroidManifest.xml
-          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF' --splashBackgroundColor '#FFFFFF'
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#0B5D3B' --splashBackgroundColor '#FFFFFF'
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
