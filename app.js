@@ -67,7 +67,7 @@ function form(sel,fn){$(sel).onsubmit=async e=>{e.preventDefault();const b=e.tar
 const METHODS=['হাতে হাতে','বিকাশ','নগদ (Nagad)','ব্যাংক','অন্যান্য'];
 
 const V={};
-const ICON={phone:'M6.6 3h3l1.5 4.5-2 1.5a12 12 0 006 6l1.5-2L21 14.5v3a3 3 0 01-3.3 3A17 17 0 013.5 6.3 3 3 0 016.6 3zM15 3a6 6 0 016 6M15 7a2 2 0 012 2',mosque:'M3 21v-8h18v8M6 13a6 6 0 0112 0M12 7V3M10.500 4.500h3M3 21h18',gift:'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C10 3 6 4 7.500 7M12 7c2-4 6-3 4.500 0',home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',plus:'M12 5v14M5 12h14',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c2.5.5 4 2.5 4 6',
+const ICON={cal:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3',down:'M12 4v14M6 12l6 6 6-6',up:'M12 20V6M6 12l6-6 6 6',dl:'M12 4v11M7 11l5 5 5-5M5 20h14',phone:'M6.6 3h3l1.5 4.5-2 1.5a12 12 0 006 6l1.5-2L21 14.5v3a3 3 0 01-3.3 3A17 17 0 013.5 6.3 3 3 0 016.6 3zM15 3a6 6 0 016 6M15 7a2 2 0 012 2',mosque:'M3 21v-8h18v8M6 13a6 6 0 0112 0M12 7V3M10.500 4.500h3M3 21h18',gift:'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C10 3 6 4 7.500 7M12 7c2-4 6-3 4.500 0',home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',plus:'M12 5v14M5 12h14',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M18 15c2.5.5 4 2.5 4 6',
  receipt:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',money:'M3 7h18v12H3zM3 7l13-4v4M16 13h2',work:'M4 21V9l8-5 8 5v12M9 21v-6h6v6',save:'M12 3v12M7 10l5 5 5-5M4 21h16'};
 const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 const pct=(a,b)=>b?Math.min(100,Math.round(a*100/b)):0;
@@ -146,6 +146,42 @@ function ticker(){const last=live(S.payments).slice(-5).reverse();
  const line=last.length?'সাম্প্রতিক অনুদান: '+last.map(p=>`${esc(nameOf(p))} <b>${tk(p.amount)}</b>`).join(', '):'নতুন অনুদান জমা হলে দাতার নাম ও পরিমাণ এখানে দেখা যাবে';
  return`<div class="ticker"><span class="live"><i></i>লাইভ</span><div><p style="animation-duration:${14+last.length*5}s">${line}</p></div></div>`}
 
+// মাসিক/নির্দিষ্ট সময়ের আয়-ব্যয় (হোম) ও বিবরণী ছবি
+const rpData=(a,b)=>{const P=live(S.payments).filter(p=>p.date>=a&&p.date<=b),T=live(S.tx).filter(t=>t.date>=a&&t.date<=b);
+ const grp=l=>{const m={};l.forEach(([c,v])=>{(m[c]=m[c]||{v:0,n:0}).v+=v;m[c].n++});return Object.entries(m).sort((x,y)=>y[1].v-x[1].v)};
+ const inc=[...P.map(p=>[p.cat||kindOf(p),p.amount]),...T.filter(t=>t.kind==='আয়').map(t=>[t.cat,t.amount])],ex=T.filter(t=>t.kind==='ব্যয়');
+ return{inc:inc.reduce((s,x)=>s+x[1],0),exp:sum(ex),ic:grp(inc),ec:grp(ex.map(t=>[t.cat,t.amount])),ex:[...ex].sort((x,y)=>x.date<y.date?-1:1)}};
+const rpHTML=(a,b)=>{const t=today(),mk=t.slice(0,7),pm=(()=>{const d=new Date(+mk.slice(0,4),+mk.slice(5)-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})(),
+ first=[...S.payments.map(p=>p.date),...S.tx.map(x=>x.date)].filter(Boolean).sort()[0]||t,
+ ranges=[['এ মাস',mk+'-01',t],['গত মাস',pm+'-01',pm+'-'+String(new Date(+pm.slice(0,4),+pm.slice(5),0).getDate()).padStart(2,'0')],['সব সময়',first,t]],
+ r=rpData(a,b),tot=r.inc+r.exp,bal=r.inc-r.exp;
+ return`<section class="card rp"><div class="rph"><b>${icon('cal')}আয়-ব্যয়ের হিসাব</b></div>
+ <div class="chips">${ranges.map(([l,x,y],i)=>`<button data-r="${i}" class="${x===a&&y===b?'cur':''}">${l}</button>`).join('')}</div>
+ <div class="rpd"><label><small>শুরুর তারিখ</small><input type="date" id="rp1" value="${a}" max="${t}"></label><label><small>শেষ তারিখ</small><input type="date" id="rp2" value="${b}" max="${t}"></label></div>
+ <div class="rpt"><div class="in"><i>${icon('down')}</i><div><small>মোট আয়</small><b>${tk(r.inc)}</b></div></div><div class="ex"><i>${icon('up')}</i><div><small>মোট ব্যয়</small><b>${tk(r.exp)}</b></div></div></div>
+ <div class="rpb"><i style="width:${tot?r.inc*100/tot:50}%"></i><u style="width:${tot?r.exp*100/tot:50}%"></u></div>
+ <div class="rpf"><span>${bal<0?'ঘাটতি':'অবশিষ্ট স্থিতি'} <b class="${bal<0?'neg':''}">${tk(Math.abs(bal))}</b></span><button id="rpd" class="ghost">${icon('dl')} বিবরণী ডাউনলোড</button></div></section>`};
+function wireRP(){const box=$('#rp');if(!box)return;const t=today();let a=t.slice(0,7)+'-01',b=t;
+ const set=()=>{box.innerHTML=rpHTML(a,b);
+  box.querySelectorAll('[data-r]').forEach(x=>x.onclick=()=>{const m=x.textContent;const f=m==='এ মাস'?[t.slice(0,7)+'-01',t]:m==='গত মাস'?(()=>{const d=new Date(+t.slice(0,4),+t.slice(5,7)-2,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');return[k+'-01',k+'-'+String(new Date(d.getFullYear(),d.getMonth()+1,0).getDate()).padStart(2,'0')]})():[[...S.payments.map(p=>p.date),...S.tx.map(y=>y.date)].filter(Boolean).sort()[0]||t,t];[a,b]=f;set()});
+  $('#rp1').onchange=e=>{if(!e.target.value)return;a=e.target.value;if(b<a)b=a;set()};$('#rp2').onchange=e=>{if(!e.target.value)return;b=e.target.value;if(a>b)a=b;set()};
+  $('#rpd').onclick=async e=>{const bt=e.currentTarget;bt.disabled=true;try{download(await rpImage(a,b),`hisab-${a}_${b}.jpg`)}catch(x){alert('বিবরণী বানানো যায়নি: '+x.message)}bt.disabled=false}};set()}
+async function rpImage(a,b){await document.fonts.ready;const r=rpData(a,b),W=900,c=document.createElement('canvas');c.width=W;c.height=3600;const g=c.getContext('2d'),F="'SolaimanLipi','Noto Sans Bengali',sans-serif";
+ g.fillStyle='#fff';g.fillRect(0,0,W,3600);const lg=new Image();lg.src='logo.png';await lg.decode();const lh=130;g.drawImage(lg,W/2-lg.width*lh/lg.height/2,12,lg.width*lh/lg.height,lh);
+ g.fillStyle='#D4AF37';g.fillRect(0,158,W,6);
+ const T=(t,x,y,s=28,col='#16251e',al='left',mw)=>{g.fillStyle=col;g.font=`${s}px ${F}`;g.textAlign=al;mw?g.fillText(t,x,y,mw):g.fillText(t,x,y)};
+ const L=(y,col='#e3efe9')=>{g.fillStyle=col;g.fillRect(50,y,W-100,2)};
+ T('মধ্য পরান জামে মসজিদ · সুন্দরগঞ্জ, গাইবান্ধা',W/2,205,25,'#4d5f56','center');T('আয়-ব্যয়ের সংক্ষিপ্ত বিবরণী',W/2,258,40,'#0B5D3B','center');
+ T(`${bn(a.split('-').reverse().join('/'))} থেকে ${bn(b.split('-').reverse().join('/'))} পর্যন্ত`,W/2,302,28,'#16251e','center');
+ const bal=r.inc-r.exp,box=(x,l,v,bg,col)=>{g.fillStyle=bg;g.beginPath();g.roundRect(x,335,250,120,18);g.fill();T(l,x+125,382,26,'#4d5f56','center');T(v,x+125,430,36,col,'center',230)};
+ box(50,'মোট আয়',tk(r.inc),'#e8f5ef','#0B5D3B');box(325,'মোট ব্যয়',tk(r.exp),'#fdeeea','#C0524A');box(600,bal<0?'ঘাটতি':'অবশিষ্ট স্থিতি',tk(Math.abs(bal)),'#fbf3da',bal<0?'#C0524A':'#8a6a0b');
+ let y=520;const tot=r.inc+r.exp;g.fillStyle='#0B5D3B';g.beginPath();g.roundRect(50,y-14,tot?(W-100)*r.inc/tot:(W-100)/2,14,7);g.fill();if(tot&&r.exp){g.fillStyle='#C0524A';g.beginPath();g.roundRect(50+(W-100)*r.inc/tot,y-14,(W-100)*r.exp/tot,14,7);g.fill()}y+=30;
+ const sec=(title,rows,col)=>{y+=62;T(title,50,y,32,col);y+=16;L(y);y+=8;if(!rows.length){y+=40;T('এই সময়ে কোনো হিসাব নেই',50,y,26,'#5c6f66')}rows.forEach(([c,o])=>{y+=48;T(c,50,y,27,'#16251e','left',470);T(bn(o.n)+' টি',560,y,23,'#5c6f66');T(tk(o.v),W-50,y,27,col,'right')});y+=14};
+ sec('আয়ের খাত',r.ic,'#0B5D3B');sec('ব্যয়ের খাত',r.ec,'#C0524A');
+ if(r.ex.length){y+=62;T('ব্যয়ের তালিকা',50,y,32,'#C0524A');y+=16;L(y);y+=8;const MAXR=18;r.ex.slice(0,MAXR).forEach(t=>{y+=46;T(bn(t.date.slice(8)+'/'+t.date.slice(5,7)),50,y,23,'#5c6f66');T(t.cat+(t.text?' — '+t.text:''),150,y,26,'#16251e','left',560);T(tk(t.amount),W-50,y,26,'#16251e','right')});
+  if(r.ex.length>MAXR){y+=46;T(`… আরও ${bn(r.ex.length-MAXR)} টি ব্যয় আছে`,50,y,24,'#5c6f66')}y+=14}
+ y+=40;L(y,'#D4AF37');y+=44;T('তৈরির তারিখ: '+bn(today()),50,y,23,'#5c6f66');T('মধ্য পরান জামে মসজিদ অ্যাপ',W-50,y,23,'#5c6f66','right');y+=46;
+ const o=document.createElement('canvas');o.width=W;o.height=y;o.getContext('2d').drawImage(c,0,0);return new Promise(res=>o.toBlob(res,'image/jpeg',.92))}
 V.home=()=>{const ins=sum(live(S.payments).filter(p=>kindOf(p)===KINDS[0])),other=sum(live(S.payments))-ins,inc=ins+other+sum(live(S.tx).filter(t=>t.kind==='আয়')),exp=sum(live(S.tx).filter(t=>t.kind==='ব্যয়')),m=today().slice(0,7);
  const pledge=S.donors.reduce((t,d)=>t+(d.pledge||0),0),left=S.donors.reduce((t,d)=>t+due(d),0),got=pledge-left;
  const by=MONTHS.map(k=>sum(live(S.payments).filter(p=>p.date.startsWith(k)))),top=Math.max(...by,1);
@@ -157,13 +193,14 @@ V.home=()=>{const ins=sum(live(S.payments).filter(p=>kindOf(p)===KINDS[0])),othe
  <div class="tiles">${tiles.map(([h,i,l,s])=>`<a href="#${h}">${icon(i)}<b>${l}</b><small>${s}</small></a>`).join('')}</div>
  <div class="card"><b>অঙ্গীকার আদায়ের অগ্রগতি · ${bn(pct(got,pledge))}%</b>${bar(pct(got,pledge))}<small>মোট অঙ্গীকার ${tk(pledge)} · বকেয়া ${tk(left)}</small></div>
  <div class="three">${stat('দাতা',bn(S.donors.length))}${stat('এ মাসে জমা',tk(sum(live(S.payments).filter(p=>p.date.startsWith(m)))))}${stat('অন্যান্য দান',tk(other))}</div>
+ <div id="rp"></div>
  <section class="card donate"><b>মসজিদ নির্মাণে দান করুন</b><div class="logos"><img src="bkash.png" alt="বিকাশ"><img src="nagad.png" alt="নগদ"></div><small>বিকাশ ও নগদ পার্সোনাল (Send Money)</small><strong>01740180188</strong><button id="cp">নম্বর কপি করুন</button><a class="btn alt" href="#appeal">সাহায্যের আবেদন ছবি বানান</a></section>
  ${workCard()}<div><h2>সাম্প্রতিক জমা</h2>${recent.map(rcard).join('')||'<div class="card"><small>এখনো কোনো জমা নেই</small></div>'}</div>
  <h2>মাসভিত্তিক জমা</h2><div class="card chart">${MONTHS.map((k,i)=>`<div title="${month(k)}: ${tk(by[i])}"><span><i style="height:${by[i]*100/top}%"></i></span><small>${MN[+k.slice(5)-1].slice(0,3)}</small></div>`).join('')}</div>
  ${prayerHTML()}
  <footer>মধ্য পরান, সুন্দরগঞ্জ, গাইবান্ধা · প্রতিষ্ঠা ১৯২০<br>Made by <a class="mk" href="https://www.facebook.com/mdpalashsarker.43" target="_blank" rel="noopener">Md Palash Sarker</a></footer>`;
  $('#cp').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText('01740180188');b.textContent='কপি হয়েছে ✓'}catch{b.textContent='কপি হলো না, নম্বরটি চেপে ধরে কপি করুন'}};
- $('#hd').onclick=()=>showHadith(1);wirePrayer()};
+ $('#hd').onclick=()=>showHadith(1);wirePrayer();wireRP()};
 
 const avatar=n=>`<em>${bn(esc(n||'—'))}</em>`;
 function pager(box,items,draw,per=20){let page=1;const pages=Math.max(1,Math.ceil(items.length/per));
@@ -373,11 +410,23 @@ async function importData(j){
 
 function route(){let[p,id]=location.hash.slice(1).split('/');const ok=isAdmin();document.body.classList.toggle('viewer',!ok);$('#pf').classList.toggle('in',!!ADMIN);
  if(!ok&&!PUBLIC.includes(p))p='login';(V[p]||V.home)(id);scrollTo(0,0);
- document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(p||'home')))}
+ const SEC={'':'home',home:'home',meat:'home',contact:'home',info:'home',appeal:'home',login:'data',donors:'donors',donor:'donors',edit:'donors',new:'donors',receipts:'donors',receipt:'donors',money:'money',work:'work',data:'data'};
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+(SEC[p||'home']||'')));movePill()}
+function movePill(){const a=document.querySelector('nav a.on'),pl=$('#npill');if(!pl)return;if(!a||!a.offsetWidth){pl.style.opacity=0;return}pl.style.opacity=1;pl.style.width=(a.offsetWidth-16)+'px';pl.style.transform=`translateX(${a.offsetLeft+8}px)`}
+addEventListener('resize',movePill);
 // প্রথমবার চালুর সময় অ্যাপের সঙ্গে দেওয়া দাতা তালিকা একবারই বসে (পরে আর কখনো নয়)
 async function seedOnce(){if(S.seeded||S.donors.length)return;try{const r=await fetch('seed.json');if(!r.ok)return;const j=await r.json();
  if(j.app!=='poran-register'||!j.donors?.length)return;j.donors.forEach(d=>S.donors.push({...d,id:S.nextId++,created:today()}));S.seeded=true;await save('অ্যাপের সঙ্গে দেওয়া দাতা তালিকা বসেছে: '+j.donors.length)}catch(x){}}
 onhashchange=route;load().then(seedOnce).then(route);
+// ব্যাক বোতাম: আগের পাতায় ফেরা; হোমে দুইবার চাপলে বের হওয়া
+(()=>{const st=[location.hash.slice(1)||'home'];let pop=false,last=0;const cur=()=>location.hash.slice(1)||'home';
+ addEventListener('hashchange',()=>{if(pop){pop=false;return}const c=cur();if(st[st.length-1]!==c)st.push(c)});
+ const toast=m=>{let e=$('#tst');if(!e){e=document.createElement('div');e.id='tst';document.body.appendChild(e)}e.textContent=m;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)};
+ const go=h=>{if(location.hash.slice(1)!==h){pop=true;location.hash=h}else route()};
+ window.goBack=()=>{if(st.length>1){st.pop();go(st[st.length-1])}else if(cur()!=='home'&&cur()!==''){st[0]='home';go('home')}
+  else if(Date.now()-last<2000){try{plug('App').exitApp()}catch(x){}}else{last=Date.now();toast('বের হতে আবার ব্যাক চাপুন')}};
+ if(NATIVE()){try{plug('App').addListener('backButton',()=>goBack())}catch(x){}}})();
+
 // নিচে টেনে রিফ্রেশ (pull to refresh)
 (()=>{const el=document.createElement('div');el.id='ptr';el.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 4v5h-5"/></svg>';document.body.appendChild(el);
  let y0=null,dy=0,busy=false;
